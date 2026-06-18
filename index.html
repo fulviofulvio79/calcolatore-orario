@@ -1,544 +1,226 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Calcolatore Orario Lavoro</title>
-    <!-- Caricamento di Tailwind CSS per stili reattivi -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Caricamento delle librerie React e ReactDOM -->
-    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-    <!-- Caricamento di Babel per tradurre JSX in JavaScript -->
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <style>
-        /* Imposta il font Inter come predefinito */
-        body {
-            font-family: 'Inter', sans-serif;
-        }
-        /* Aggiunge animazione per l'ingresso del toast */
-        @keyframes slideInRight {
-          from {
-            transform: translateX(100%);
-            opacity: 0;
-          }
-          to {
-            transform: translateX(0);
-            opacity: 1;
-          }
-        }
-        .animate-slideInRight {
-          animation: slideInRight 0.3s ease-out forwards;
-        }
-        /* Stile personalizzato per l'ombra della card */
-        .shadow-custom {
-            box-shadow: 0 5px 15px -3px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
-        }
-        /* Rimuove le frecce per gli input di tipo number (anche se usiamo type="text" con pattern) */
-        input::-webkit-outer-spin-button,
-        input::-webkit-inner-spin-button {
-            -webkit-appearance: none;
-            margin: 0;
-        }
-        input[type=number] {
-            -moz-appearance: textfield;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calcolatore Orario Lavoro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: Inter, Arial, sans-serif; }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .animate-slideInRight { animation: slideInRight 0.3s ease-out forwards; }
+    .shadow-custom { box-shadow: 0 5px 15px -3px rgba(0,0,0,0.08), 0 2px 4px -2px rgba(0,0,0,0.04); }
+    input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+  </style>
 </head>
-<body>
+<body class="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-cyan-50 p-4">
+  <div id="toastContainer" class="fixed top-5 right-5 z-50"></div>
 
-    <div id="root"></div>
-
-    <script type="text/babel">
-    const { useState, useCallback, useEffect } = React;
-
-    // --- Utility Functions ---
-
-    /**
-     * Converts HH:MM time string to total minutes from midnight.
-     * @param {string} time - Time string in "HH:MM" format.
-     * @returns {number} Total minutes.
-     */
-    const toMinutes = (time) => {
-      if (!time) return 0;
-      // La validazione regex (pattern) garantisce che il formato sia corretto, 
-      // quindi possiamo fare lo split in sicurezza.
-      const [h, m] = time.split(":").map(Number);
-      return h * 60 + m;
-    };
-
-    /**
-     * Converts total minutes from midnight back to HH:MM time string.
-     * @param {number} minutes - Total minutes.
-     * @returns {string} Time string in "HH:MM" format.
-     */
-    const toTimeString = (minutes) => {
-      // Ensures time correctly wraps around 24 hours if necessary (though unnecessary for this logic)
-      const totalMinutes = minutes % (24 * 60);
-      const ore = Math.floor(totalMinutes / 60);
-      const minuti = totalMinutes % 60;
-      return `${String(ore).padStart(2, "0")}:${String(minuti).padStart(2, "0")}`;
-    };
-
-    // Funzione helper per formattare l'input: inserisce automaticamente i due punti (HH:MM)
-    const formatTimeInput = (value) => {
-        // 1. Rimuove tutti i caratteri non numerici
-        let digits = value.replace(/\D/g, '');
-
-        // 2. Limita a 4 cifre (HHMM)
-        if (digits.length > 4) {
-            digits = digits.substring(0, 4);
-        }
-
-        // 3. Formatta: Inserisce i due punti dopo due cifre
-        if (digits.length > 2) {
-            return `${digits.substring(0, 2)}:${digits.substring(2, 4)}`;
-        }
-        return digits;
-    };
-
-
-    // --- Lucide Icons (Inline Placeholder Definitions) ---
-
-    const Clock = (props) => (
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
-        <circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />
-      </svg>
-    );
-
-    const AlertCircle = (props) => (
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
-        <circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" />
-      </svg>
-    );
-
-    const CheckCircle2 = (props) => (
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
-        <circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" />
-      </svg>
-    );
-
-    // --- Custom Components (Tailwind Emulation of shadcn/ui) ---
-
-    // Colore richiesto rgb(0, 0, 51) -> #000033
-    const DARK_NAVY = '#000033'; 
-
-    const Button = ({ children, onClick, variant = "default", className = "", type = "button" }) => {
-      let baseClasses = "flex items-center justify-center h-12 px-6 rounded-xl text-base font-semibold transition-all shadow-lg hover:shadow-xl active:scale-[0.98]";
-      let variantClasses = "";
-
-      if (variant === "default") {
-        variantClasses = "text-white"; 
-      } else if (variant === "outline") {
-        // Stile bottone Reset: Bordo e testo in rgb(0, 0, 51) -> #000033
-         variantClasses = "bg-white text-[#000033] border border-[#000033] hover:bg-gray-100";
-      }
-
-      return (
-        <button type={type} onClick={onClick} className={`${baseClasses} ${variantClasses} ${className}`}>
-          {children}
-        </button>
-      );
-    };
-
-    // Input modificato per accettare pattern e title e rimuovere step
-    const Input = ({ id, type = "text", value, onChange, placeholder, required, className = "", pattern, title }) => (
-      <input
-        id={id}
-        // Type è impostato a text per forzare l'input manuale e la validazione pattern
-        type={type}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder} 
-        required={required}
-        // Aggiunti pattern e title per validazione e suggerimento formato 24h
-        pattern={pattern}
-        title={title}
-        // Il campo deve accettare solo cifre e il carattere due punti
-        inputMode="numeric" 
-        className={`w-full h-11 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors bg-white text-gray-800 ${className}`}
-      />
-    );
-
-    const Label = ({ htmlFor, children, className = "" }) => (
-      <label htmlFor={htmlFor} className={`text-sm font-medium text-gray-700 flex items-center gap-2 ${className}`}>
-        {children}
-      </label>
-    );
-
-    const Card = ({ children, className = "" }) => (
-      <div className={`w-full max-w-2xl bg-white rounded-2xl shadow-xl border border-gray-100 ${className}`}>
-        {children}
+  <div class="w-full max-w-2xl bg-white rounded-2xl shadow-xl border border-gray-100 shadow-custom">
+    <div class="p-8 border-b border-gray-100 text-center space-y-2 pb-6">
+      <div class="mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-2 shadow-xl" style="background-color:#000033;">
+        <span class="text-white text-3xl" aria-hidden="true">🕒</span>
       </div>
-    );
+      <h1 class="text-3xl font-extrabold" style="color:#000033;">Ora Esatta</h1>
+      <p class="text-base text-gray-500">Calcola l'orario di uscita in base all'orario della pausa pranzo flessibile.</p>
+    </div>
 
-    const CardHeader = ({ children, className = "" }) => (
-      <div className={`p-8 border-b border-gray-100 ${className}`}>
-        {children}
-      </div>
-    );
+    <div class="p-8 space-y-8">
+      <form id="calcoloForm">
+        <div class="space-y-6">
+          <div class="space-y-2">
+            <label for="entrata" class="text-sm font-medium text-gray-700 flex items-center gap-2">
+              <span aria-hidden="true" style="color:#ff6900;">🕒</span>
+              Orario di Entrata
+            </label>
+            <input id="entrata" type="text" placeholder="HH:MM" required pattern="^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$" title="Formato richiesto: HH:MM (es. 13:30)" class="w-full h-11 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors bg-white text-gray-800" />
+          </div>
 
-    const CardTitle = ({ children, className = "" }) => (
-      <h1 className={`text-3xl font-extrabold text-gray-900 ${className}`}>{children}</h1>
-    );
-
-    const CardDescription = ({ children, className = "" }) => (
-      <p className={`text-base text-gray-500 ${className}`}>{children}</p>
-    );
-
-    const CardContent = ({ children, className = "" }) => (
-      <div className={`p-8 space-y-8 ${className}`}>
-        {children}
-      </div>
-    );
-
-    // --- Custom Toast/Notification System ---
-
-    const ToastNotification = ({ message, description, icon, type, onClose }) => {
-      const baseClasses = "fixed top-4 right-4 max-w-sm w-full shadow-lg rounded-xl pointer-events-auto ring-1 ring-black ring-opacity-5 transition-all duration-300 transform ease-out z-50";
-      let colorClasses = "";
-
-      switch (type) {
-        case 'success':
-          colorClasses = "bg-green-50 border border-green-200 text-green-800";
-          break;
-        case 'error':
-          colorClasses = "bg-red-50 border border-red-200 text-red-800";
-          break;
-        default:
-          colorClasses = "bg-blue-50 border border-blue-200 text-blue-800";
-      }
-
-      return (
-        <div className={`${baseClasses} ${colorClasses} animate-slideInRight`} role="alert">
-          <div className="p-4 flex items-start space-x-3">
-            <div className={`flex-shrink-0 ${type === 'success' ? 'text-green-500' : 'text-red-500'}`}>
-              {icon}
+          <div class="grid gap-6 sm:grid-cols-2">
+            <div class="space-y-2">
+              <label for="inizioPausa" class="text-sm font-medium text-gray-700 flex items-center gap-2">
+                <span aria-hidden="true" style="color:#ff6900;">🕒</span>
+                Inizio Pausa Pranzo
+              </label>
+              <input id="inizioPausa" type="text" placeholder="HH:MM" required pattern="^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$" title="Formato richiesto: HH:MM (es. 13:30)" class="w-full h-11 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors bg-white text-gray-800" />
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-bold leading-5">{message}</p>
-              <p className="mt-1 text-xs">{description}</p>
+            <div class="space-y-2">
+              <label for="finePausa" class="text-sm font-medium text-gray-700 flex items-center gap-2">
+                <span aria-hidden="true" style="color:#ff6900;">🕒</span>
+                Fine Pausa Pranzo
+              </label>
+              <input id="finePausa" type="text" placeholder="HH:MM" required pattern="^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$" title="Formato richiesto: HH:MM (es. 13:30)" class="w-full h-11 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors bg-white text-gray-800" />
             </div>
-            <div className="ml-4 flex-shrink-0 flex">
-              <button
-                onClick={onClose}
-                className={`p-1 rounded-md inline-flex ${type === 'success' ? 'text-green-400 hover:text-green-500 focus:ring-green-500' : 'text-red-400 hover:text-red-500 focus:ring-red-500'} focus:outline-none focus:ring-2`}
-              >
-                <span className="sr-only">Chiudi</span>
-                <svg className="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-4 pt-2">
+            <button id="btnCalcola" type="submit" class="flex-1 h-12 rounded-xl text-base font-semibold transition-all shadow-lg hover:shadow-xl active:scale-[0.98] text-white" style="background-color:#ff6900;">
+              🕒 Calcola Ora di Uscita
+            </button>
+            <button id="btnReset" type="button" class="flex-1 h-12 px-6 rounded-xl text-base font-semibold transition-all shadow-lg hover:shadow-xl active:scale-[0.98] border border-gray-300 text-gray-700 bg-white hover:bg-gray-50">
+              Reset
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div id="result" class="hidden rounded-2xl border border-green-200 bg-green-50 p-6">
+        <div class="flex flex-col items-center gap-4">
+          <div class="flex items-center gap-4">
+            <span class="text-3xl text-green-600" aria-hidden="true">✅</span>
+            <div class="text-center">
+              <p class="text-sm font-semibold text-gray-500">Ora di uscita prevista</p>
+              <p id="uscitaText" class="text-5xl font-extrabold text-green-700"></p>
+              <p id="pausaText" class="text-sm text-gray-400 mt-1"></p>
+            </div>
+          </div>
+          <div id="permessoBox" class="hidden w-full pt-4 border-t border-green-200 mt-4">
+            <div class="flex items-center justify-center gap-2">
+              <span class="text-xl text-yellow-600" aria-hidden="true">⚠️</span>
+              <div class="text-center">
+                <p class="text-sm font-semibold text-gray-500">Minuti di permesso utilizzati</p>
+                <p id="permessoText" class="text-2xl font-bold text-yellow-700"></p>
+                <p class="text-xs text-gray-400 mt-1">Regole di gestione permessi (es. Pausa &gt; 90 min o fine pausa &gt; 14:30)</p>
+              </div>
             </div>
           </div>
         </div>
-      );
-    };
+      </div>
 
-    // --- Main Application Component ---
+      <div class="mt-4 p-4 rounded-lg bg-blue-50 border border-blue-200 text-xs text-gray-600 leading-relaxed">
+        <p class="text-center mb-2 font-semibold text-blue-800">Regole di calcolo applicate:</p>
+        <ul class="list-disc list-inside ml-4 text-left space-y-1 text-gray-700">
+          <li>Tempo di lavoro standard: <strong>8 ore</strong> (480 minuti).</li>
+          <li>La pausa minima obbligatoria considerata è di <strong>30 minuti</strong>.</li>
+          <li>Il tempo di permesso è il <strong>massimo</strong> tra:
+            <ul class="list-disc list-inside ml-4 mt-1">
+              <li>Minuti di pausa eccedenti <strong>90 minuti</strong> (1h 30m).</li>
+              <li>Minuti in cui la fine pausa eccede le <strong>14:30</strong>.</li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
 
-    const App = () => {
-      const [entrata, setEntrata] = useState("");
-      const [inizioPausa, setInizioPausa] = useState("");
-      const [finePausa, setFinePausa] = useState("");
-      const [risultato, setRisultato] = useState(null);
+  <script>
+    const entrata = document.getElementById('entrata');
+    const inizioPausa = document.getElementById('inizioPausa');
+    const finePausa = document.getElementById('finePausa');
+    const form = document.getElementById('calcoloForm');
+    const btnReset = document.getElementById('btnReset');
+    const btnCalcola = document.getElementById('btnCalcola');
+    const result = document.getElementById('result');
+    const uscitaText = document.getElementById('uscitaText');
+    const pausaText = document.getElementById('pausaText');
+    const permessoBox = document.getElementById('permessoBox');
+    const permessoText = document.getElementById('permessoText');
+    const toastContainer = document.getElementById('toastContainer');
 
-      // Custom Toast State
-      const [toast, setToast] = useState(null);
+    btnCalcola.addEventListener('mouseover', () => btnCalcola.style.backgroundColor = '#e55d00');
+    btnCalcola.addEventListener('mouseout', () => btnCalcola.style.backgroundColor = '#ff6900');
 
-      const showToast = useCallback((type, message, description, icon) => {
-        setToast({ type, message, description, icon });
-        setTimeout(() => setToast(null), 5000); // Auto-dismiss after 5 seconds
-      }, []);
+    function formatTimeInput(value) {
+      let digits = value.replace(/\D/g, '').substring(0, 4);
+      if (digits.length > 2) return `${digits.substring(0, 2)}:${digits.substring(2, 4)}`;
+      return digits;
+    }
 
-      // Nuovo handler generico per applicare la formattazione a tutti i campi
-      const handleTimeChange = (setter) => (e) => {
-        const rawValue = e.target.value;
-        const formattedValue = formatTimeInput(rawValue);
-        setter(formattedValue);
-      };
+    [entrata, inizioPausa, finePausa].forEach(input => {
+      input.addEventListener('input', e => { e.target.value = formatTimeInput(e.target.value); });
+    });
 
-      const calcolaUscita = useCallback(() => {
-        // Nota: La validazione HTML5 del pattern avviene prima dell'esecuzione di questa funzione.
-        if (!entrata || !inizioPausa || !finePausa) {
-          showToast(
-            "error",
-            "Compila tutti i campi obbligatori",
-            "Entrata, inizio pausa e fine pausa sono richiesti",
-            <AlertCircle className="h-5 w-5" />
-          );
-          setRisultato(null);
-          return;
-        }
+    function toMinutes(time) {
+      if (!time) return 0;
+      const [h, m] = time.split(':').map(Number);
+      return h * 60 + m;
+    }
 
-        // Double check manual validation for time format (HH:MM required by pattern)
-        const timePattern = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
-        if (!timePattern.test(entrata) || !timePattern.test(inizioPausa) || !timePattern.test(finePausa)) {
-             showToast(
-                "error",
-                "Formato orario non valido",
-                "Assicurati che tutti gli orari siano nel formato HH:MM (es. 13:30)",
-                <AlertCircle className="h-5 w-5" />
-              );
-              setRisultato(null);
-              return;
-        }
+    function toTimeString(minutes) {
+      const totalMinutes = ((minutes % (24 * 60)) + (24 * 60)) % (24 * 60);
+      const ore = Math.floor(totalMinutes / 60);
+      const minuti = totalMinutes % 60;
+      return `${String(ore).padStart(2, '0')}:${String(minuti).padStart(2, '0')}`;
+    }
 
-        const entrataMin = toMinutes(entrata);
-        const inizioPausaMin = toMinutes(inizioPausa);
-        const finePausaMin = toMinutes(finePausa);
-        const oreLavoro = 480; // 8 ore
+    function isValidTime(t) {
+      return /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(t);
+    }
 
-        // 1. Durata Pausa Effettiva
-        let durataPausa = finePausaMin - inizioPausaMin;
-        if (durataPausa < 0) {
-          showToast(
-            "error",
-            "Orari non validi",
-            "L'orario di fine pausa non può essere precedente all'inizio pausa (a meno di attraversare la mezzanotte, non supportato in questo calcolo).",
-            <AlertCircle className="h-5 w-5" />
-          );
-          setRisultato(null);
-          return;
-        }
+    function showToast(type, message, description) {
+      const wrap = document.createElement('div');
+      wrap.className = `max-w-sm w-full mb-3 rounded-lg shadow-lg animate-slideInRight ${type === 'success' ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-800'}`;
+      wrap.innerHTML = `
+        <div class="p-4 flex items-start space-x-3">
+          <div class="flex-shrink-0 ${type === 'success' ? 'text-green-500' : 'text-red-500'}">${type === 'success' ? '✅' : '⚠️'}</div>
+          <div class="flex-1">
+            <p class="text-sm font-bold leading-5">${message}</p>
+            <p class="mt-1 text-xs">${description}</p>
+          </div>
+          <button class="ml-4 flex-shrink-0 p-1">✕</button>
+        </div>`;
+      wrap.querySelector('button').onclick = () => wrap.remove();
+      toastContainer.appendChild(wrap);
+      setTimeout(() => wrap.remove(), 5000);
+    }
 
-        // Se la pausa è inferiore a 30 minuti, viene considerata come 30 minuti
-        const durataPausaEffettiva = Math.max(durataPausa, 30);
+    function calcolaUscita() {
+      if (!entrata.value || !inizioPausa.value || !finePausa.value) {
+        showToast('error', 'Compila tutti i campi obbligatori', 'Entrata, inizio pausa e fine pausa sono richiesti');
+        result.classList.add('hidden');
+        return;
+      }
 
-        // --- Calcolo Permessi ---
-        const finePausaMassimaMin = 870; // 14:30
-        const durataPausaMassima = 90; // 90 minuti (1 ora e 30 min)
+      if (![entrata.value, inizioPausa.value, finePausa.value].every(isValidTime)) {
+        showToast('error', 'Formato orario non valido', 'Assicurati che tutti gli orari siano nel formato HH:MM (es. 13:30)');
+        result.classList.add('hidden');
+        return;
+      }
 
-        let permessoFinePausa = 0;
-        let permessoDurataPausa = 0;
+      const entrataMin = toMinutes(entrata.value);
+      const inizioPausaMin = toMinutes(inizioPausa.value);
+      const finePausaMin = toMinutes(finePausa.value);
 
-        // 1. Permesso per fine pausa dopo le 14:30
-        if (finePausaMin > finePausaMassimaMin) {
-          permessoFinePausa = finePausaMin - finePausaMassimaMin;
-        }
+      if (finePausaMin < inizioPausaMin) {
+        showToast('error', 'Intervallo pausa non valido', 'La fine pausa non può essere precedente all\'inizio pausa.');
+        result.classList.add('hidden');
+        return;
+      }
 
-        // 2. Permesso per pausa oltre i 90 minuti
-        if (durataPausaEffettiva > durataPausaMassima) {
-          permessoDurataPausa = durataPausaEffettiva - durataPausaMassima;
-        }
+      const durataPausaReale = finePausaMin - inizioPausaMin;
+      const durataPausaEffettiva = Math.max(30, durataPausaReale);
+      const minutiPermessoDaPausa = Math.max(0, durataPausaReale - 90);
+      const minutiPermessoDaOrario = Math.max(0, finePausaMin - (14 * 60 + 30));
+      const minutiPermesso = Math.max(minutiPermessoDaPausa, minutiPermessoDaOrario);
+      const uscitaMin = entrataMin + 480 + durataPausaEffettiva;
+      const uscitaOrario = toTimeString(uscitaMin);
 
-        // Il permesso è il massimo tra i due, non la somma, come da logica originale
-        const minutiPermesso = Math.max(permessoFinePausa, permessoDurataPausa);
+      uscitaText.textContent = uscitaOrario;
+      pausaText.textContent = `Pausa considerata: ${durataPausaEffettiva} min`;
+      permessoText.textContent = `${minutiPermesso} minuti`;
+      if (minutiPermesso > 0) permessoBox.classList.remove('hidden');
+      else permessoBox.classList.add('hidden');
+      result.classList.remove('hidden');
 
-        // Calcolo uscita: entrata + 8 ore di lavoro + durata pausa effettiva
-        const uscitaEffettivaMin = entrataMin + oreLavoro + durataPausaEffettiva;
+      showToast('success', 'Calcolo completato', `L'orario di uscita previsto è ${uscitaOrario}`);
+    }
 
-        const uscitaOrario = toTimeString(uscitaEffettivaMin);
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      calcolaUscita();
+    });
 
-        setRisultato({
-          uscita: uscitaOrario,
-          minutiPermesso: minutiPermesso,
-          durataPausaEffettiva: durataPausaEffettiva
-        });
-
-        const descrizione = minutiPermesso > 0
-          ? `Ora di uscita: ${uscitaOrario} (${minutiPermesso} minuti di permesso)`
-          : `Ora di uscita: ${uscitaOrario}`;
-
-        showToast(
-          "success",
-          "Calcolo completato",
-          descrizione,
-          <CheckCircle2 className="h-5 w-5" />
-        );
-
-      }, [entrata, inizioPausa, finePausa, showToast]);
-
-      const resetForm = useCallback(() => {
-        setEntrata("");
-        setInizioPausa("");
-        setFinePausa("");
-        setRisultato(null);
-        setToast(null);
-      }, []);
-
-      // Colori
-      const DARK_NAVY = '#000033'; 
-      const BRIGHT_ORANGE = '#ff6900';
-      const BRIGHT_ORANGE_HOVER = '#e55d00'; 
-
-
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-cyan-50 p-4"> 
-          
-          {toast && (
-            <ToastNotification
-              type={toast.type}
-              message={toast.message}
-              description={toast.description}
-              icon={toast.icon}
-              onClose={() => setToast(null)}
-            />
-          )}
-          
-          <Card className="shadow-custom">
-            <form onSubmit={(e) => {
-              e.preventDefault();
-              calcolaUscita();
-            }}>
-              <CardHeader className="text-center space-y-2 pb-6">
-                
-                <div className={`mx-auto w-16 h-16 rounded-full bg-[${DARK_NAVY}] flex items-center justify-center mb-2 shadow-xl`}>
-                  <Clock className="w-8 h-8 text-white" />
-                </div>
-                
-                <CardTitle className={`text-3xl font-extrabold text-[${DARK_NAVY}]`}>
-                  Ora Esatta
-                </CardTitle>
-                <CardDescription className="text-base">
-                  Calcola l'orario di uscita in base all'orario della pausa pranzo flessibile.
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent className="space-y-6">
-                <div className="space-y-6">
-                  <div className="space-y-2">
-                    <Label htmlFor="entrata" className="flex items-center gap-2">
-                      <Clock className={`w-4 h-4 text-[${BRIGHT_ORANGE}]`} />
-                      Orario di Entrata
-                    </Label>
-                    <Input
-                      id="entrata"
-                      type="text"
-                      value={entrata}
-                      onChange={handleTimeChange(setEntrata)}
-                      placeholder="HH:MM" 
-                      required
-                      pattern="^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$" 
-                      title="Formato richiesto: HH:MM (es. 13:30)"
-                      className="focus:ring-blue-500"
-                    />
-                  </div>
-
-                  <div className="grid gap-6 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="inizioPausa">
-                        <Clock className={`w-4 h-4 text-[${BRIGHT_ORANGE}]`} />
-                        Inizio Pausa Pranzo
-                      </Label>
-                      <Input
-                        id="inizioPausa"
-                        type="text"
-                        value={inizioPausa}
-                        onChange={handleTimeChange(setInizioPausa)}
-                        placeholder="HH:MM" 
-                        required
-                        pattern="^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$"
-                        title="Formato richiesto: HH:MM (es. 13:30)"
-                        className="focus:ring-blue-500"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="finePausa">
-                        <Clock className={`w-4 h-4 text-[${BRIGHT_ORANGE}]`} />
-                        Fine Pausa Pranzo
-                      </Label>
-                      <Input
-                        id="finePausa"
-                        type="text"
-                        value={finePausa}
-                        onChange={handleTimeChange(setFinePausa)}
-                        placeholder="HH:MM" 
-                        required
-                        pattern="^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$"
-                        title="Formato richiesto: HH:MM (es. 13:30)"
-                        className="focus:ring-blue-500"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  {/* Bottone Calcola: Sfondo ARANCIONE (#ff6900) e testo bianco */}
-                  <Button
-                    type="submit" 
-                    className={`flex-1 h-12 bg-[${BRIGHT_ORANGE}] hover:bg-[${BRIGHT_ORANGE_HOVER}] shadow-xl`}
-                  >
-                    <Clock className="w-5 h-5 mr-2" />
-                    Calcola Ora di Uscita
-                  </Button>
-                  {/* Bottone Reset: Bordo e testo in DARK_NAVY (#000033) */}
-                  <Button
-                    type="button"
-                    onClick={resetForm}
-                    variant="outline"
-                    className="h-12 px-6" 
-                  >
-                    Reset
-                  </Button>
-                </div>
-              </CardContent>
-            </form>
-
-            {risultato && (
-              <div className="mt-6 p-6 mx-8 mb-8 rounded-xl bg-green-50 border-2 border-green-200 animate-in fade-in duration-500">
-                <div className="flex flex-col items-center gap-4">
-                  <div className="flex items-center gap-4">
-                    <CheckCircle2 className="w-8 h-8 text-green-600" />
-                    <div className="text-center">
-                      <p className="text-sm font-semibold text-gray-500 mb-1">
-                        Ora di uscita
-                      </p>
-                      <p className="text-5xl font-extrabold text-green-700">
-                        {risultato.uscita}
-                      </p>
-                      <p className="text-sm text-gray-400 mt-1">
-                          Pausa considerata: {risultato.durataPausaEffettiva} min
-                      </p>
-                    </div>
-                  </div>
-
-                  {risultato.minutiPermesso > 0 && (
-                    <div className="w-full pt-4 border-t border-green-200 mt-4">
-                      <div className="flex items-center justify-center gap-2">
-                        <AlertCircle className="w-6 h-6 text-yellow-600" />
-                        <div className="text-center">
-                          <p className="text-sm font-semibold text-gray-500">
-                            Minuti di permesso utilizzati
-                          </p>
-                          <p className="text-2xl font-bold text-yellow-700">
-                            {risultato.minutiPermesso} minuti
-                          </p>
-                          <p className="text-xs text-gray-400 mt-1">
-                            Regole di gestione permessi (es. Pausa &gt; 90 min o fine pausa &gt; 14:30)
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 p-4 mx-8 mb-8 rounded-lg bg-blue-50 border border-blue-200 text-xs text-gray-600 leading-relaxed">
-              <p className="text-center mb-2 font-semibold text-blue-800">
-                Regole di calcolo applicate:
-              </p>
-              <ul className="list-disc list-inside ml-4 text-left space-y-1 text-gray-700">
-                <li>Tempo di lavoro standard: **8 ore** (480 minuti).</li>
-                <li>La pausa minima obbligatoria considerata è di **30 minuti**.</li>
-                <li>Il tempo di permesso è il **massimo** tra:
-                  <ul className="list-disc list-inside ml-4 mt-1">
-                    <li>Minuti di pausa eccedenti **90 minuti** (1h 30m).</li>
-                    <li>Minuti in cui la fine pausa eccede le **14:30**.</li>
-                  </ul>
-                </li>
-              </ul>
-            </div>
-          </Card>
-        </div>
-      );
-    };
-
-    const container = document.getElementById('root');
-    const root = ReactDOM.createRoot(container);
-    root.render(<App />);
-    </script>
+    btnReset.addEventListener('click', function() {
+      entrata.value = '';
+      inizioPausa.value = '';
+      finePausa.value = '';
+      result.classList.add('hidden');
+      toastContainer.innerHTML = '';
+    });
+  </script>
 </body>
 </html>
